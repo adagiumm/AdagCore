@@ -2,6 +2,7 @@
 
 #include <stddef.h>
 #include <windows.h>
+#include <sys/statvfs.h>
 
 const char *platform_get_os_name(void)
 {
@@ -61,5 +62,21 @@ int platform_get_cpu_times(CpuTimes *times)
     /* kernel time already includes idle time */
     times->total = filetime_to_u64(kernel) + filetime_to_u64(user);
     times->busy  = times->total - filetime_to_u64(idle);
+    return 0;
+}
+
+int platform_get_disk(const char *path, DiskInfo *info)
+{
+    if (path == NULL || info == NULL) {
+        return -1;
+    }
+
+    ULARGE_INTEGER avail, total, total_free;
+    if (!GetDiskFreeSpaceExA(path, &avail, &total, &total_free)) {
+        return -1;
+    }
+
+    info->total_kb = total.QuadPart / 1024;
+    info->free_kb  = avail.QuadPart / 1024;
     return 0;
 }

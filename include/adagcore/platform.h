@@ -13,6 +13,11 @@ typedef struct {
     uint64_t total; /* all ticks, busy + idle */
 } CpuTimes;
 
+typedef struct {
+    uint64_t total_kb;
+    uint64_t free_kb;
+} DiskInfo;
+
 /* Returns a static string like "Linux". Never NULL, never freed by caller. */
 const char *platform_get_os_name(void);
 
@@ -29,5 +34,9 @@ void platform_sleep_ms(uint32_t ms);
 /* Fills *times with cumulative counters since boot.
  * Returns 0 on success, -1 on failure. */
 int platform_get_cpu_times(CpuTimes *times);
+
+/* Fills *info for the filesystem containing path.
+ * Return 0 on success, -1 on failure. */
+int platform_get_disk(const char *path, DiskInfo *info);
 
 #endif // ADAGCORE_PLATFORM_H

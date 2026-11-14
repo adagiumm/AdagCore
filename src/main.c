@@ -25,13 +25,22 @@ static double cpu_usage_percent(CpuTimes prev, CpuTimes cur)
 
 int main(void)
 {
+#ifdef _WIN32
+    const char *disk_path = "C:\\";
+#else
+    const char *disk_path = "/";
+#endif
+
     uint64_t uptime = 0;
     char buf[64];
+
     MemoryInfo mem;
 
     signal(SIGINT, handle_sigint);
     CpuTimes prev = {0}, cur = {0};
     int cpu_ok = (platform_get_cpu_times(&prev) == 0);
+
+    DiskInfo disk;
 
     while (running) {
         printf("\033[2J\033[H");   /* ANSI: cursor home + clear screen */
@@ -59,6 +68,14 @@ int main(void)
             prev = cur;
         } else {
             printf("CPU: unavailable\n");
+        }
+
+        if (platform_get_disk(disk_path, &disk) == 0) {
+            uint64_t used_kb = disk.total_kb - disk.free_kb;
+            printf("Disk (%s): %" PRIu64 " / %" PRIu64 " GiB used\n",
+                disk_path, used_kb / 1048576, disk.total_kb / 1048576);
+        } else {
+            printf("Disk: unavailable\n");
         }
 
         fflush(stdout);

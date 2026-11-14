@@ -5,6 +5,7 @@
 #include <time.h>
 #include <mach/mach.h>
 #include <stdint.h>
+#include <sys/statvfs.h>
 
 const char *platform_get_os_name(void)
 {
@@ -97,5 +98,22 @@ int platform_get_cpu_times(CpuTimes *times)
 
     times->busy  = user + sys + nice;
     times->total = times->busy + idle;
+    return 0;
+}
+
+int platform_get_disk(const char *path, DiskInfo *info)
+{
+    if (path == NULL || info == NULL) {
+        return -1;
+    }
+
+    struct statvfs sv;
+    if (statvfs(path, &sv) != 0) {
+        return -1;
+    }
+
+    uint64_t unit = sv.f_frsize;
+    info->total_kb = (uint64_t)sv.f_blocks * unit / 1024;
+    info->free_kb = (uint64_t)sv.f_bavail * unit / 1024;
     return 0;
 }
