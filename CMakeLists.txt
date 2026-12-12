@@ -26,4 +26,8 @@ add_executable(AdagCore
         ${PLATFORM_SOURCES}
 )
 
+if(WIN32)
+    target_link_libraries(adagcore PRIVATE psapi)
+endif()
+
 target_include_directories(AdagCore PRIVATE include)
