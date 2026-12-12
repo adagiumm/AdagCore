@@ -9,6 +9,11 @@
 #define EOL "\033[K\n"   /* erase to end of line, then newline */
 #define BAR_WIDTH 30
 
+#define COLOR_GREEN  "\033[32m"
+#define COLOR_YELLOW "\033[33m"
+#define COLOR_RED    "\033[31m"
+#define COLOR_RESET  "\033[0m"
+
 static volatile sig_atomic_t running = 1;
 
 static void handle_sigint(int sig)
@@ -39,6 +44,13 @@ static int compare_by_memory_desc(const void *a, const void *b)
 
 /* Stats display functions */
 
+static const char *color_for(double percent)
+{
+    if (percent >= 85.0) return COLOR_RED;
+    if (percent >= 60.0) return COLOR_YELLOW;
+    return COLOR_GREEN;
+}
+
 static void print_bar(double percent, int width)
 {
     if (percent < 0.0)   percent = 0.0;
@@ -46,9 +58,13 @@ static void print_bar(double percent, int width)
 
     int filled = (int)(percent / 100.0 * width + 0.5);
 
-    putchar('[');
-    for (int i = 0; i < width; i++) {
-        putchar(i < filled ? '#' : '-');
+    printf("[%s", color_for(percent));
+    for (int i = 0; i < filled; i++) {
+        putchar('#');
+    }
+    printf(COLOR_RESET);
+    for (int i = filled; i < width; i++) {
+        putchar('-');
     }
     printf("] %5.1f%%", percent);
 }
