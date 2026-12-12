@@ -6,6 +6,11 @@
 #include <stdio.h>
 #include <time.h>
 #include <sys/statvfs.h>
+#include <ctype.h>
+#include <dirent.h>
+#include <string.h>
+#include <unistd.h>
+#include <stdlib.h>
 
 const char *platform_get_os_name(void)
 {
@@ -115,5 +120,69 @@ int platform_get_disk(const char *path, DiskInfo *info)
     uint64_t unit = sv.f_frsize;
     info->total_kb = (uint64_t)sv.f_blocks * unit / 1024;
     info->free_kb = (uint64_t)sv.f_bavail * unit / 1024;
+    return 0;
+}
+
+int platform_get_processes(ProcessInfo *out, size_t max, size_t *count)
+{
+    if (out == NULL || count == NULL || max == 0) {
+        return -1;
+    }
+
+    DIR *dir = opendir("/proc");
+    if (dir == NULL) {
+        return -1;
+    }
+
+    long page_kb = sysconf(_SC_PAGESIZE) / 1024;
+    size_t n = 0;
+    struct dirent *e;
+
+    while (n < max && (e = readdir(dir)) != NULL) {
+        if (!isdigit((unsigned char)e->d_name[0])) {
+            continue;                       /* not a PID directory */
+        }
+
+        char path[300], line[512];
+        snprintf(path, sizeof path, "/proc/%s/stat", e->d_name);
+        FILE *f = fopen(path, "r");
+        if (f == NULL) {
+            continue;                       /* process already exited */
+        }
+        char *ok = fgets(line, sizeof line, f);
+        fclose(f);
+        if (ok == NULL) {
+            continue;
+        }
+
+        char *open  = strchr(line, '(');
+        char *close = strrchr(line, ')');
+        if (open == NULL || close == NULL || close < open) {
+            continue;
+        }
+
+        size_t len = (size_t)(close - open - 1);
+        if (len >= sizeof out[n].name) {
+            len = sizeof out[n].name - 1;
+        }
+        memcpy(out[n].name, open + 1, len);
+        out[n].name[len] = '\0';
+        out[n].pid = (uint32_t)strtoul(e->d_name, NULL, 10);
+
+        uint64_t rss_pages = 0;
+        snprintf(path, sizeof path, "/proc/%s/statm", e->d_name);
+        f = fopen(path, "r");
+        if (f != NULL) {
+            if (fscanf(f, "%*u %" SCNu64, &rss_pages) != 1) {
+                rss_pages = 0;
+            }
+            fclose(f);
+        }
+        out[n].memory_kb = rss_pages * (uint64_t)page_kb;
+        n++;
+    }
+
+    closedir(dir);
+    *count = n;
     return 0;
 }
