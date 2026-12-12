@@ -7,6 +7,7 @@
 #include <stdlib.h>
 
 #define EOL "\033[K\n"   /* erase to end of line, then newline */
+#define BAR_WIDTH 30
 
 static volatile sig_atomic_t running = 1;
 
@@ -38,33 +39,32 @@ static int compare_by_memory_desc(const void *a, const void *b)
 
 /* Stats display functions */
 
+static void print_bar(double percent, int width)
+{
+    if (percent < 0.0)   percent = 0.0;
+    if (percent > 100.0) percent = 100.0;
+
+    int filled = (int)(percent / 100.0 * width + 0.5);
+
+    putchar('[');
+    for (int i = 0; i < width; i++) {
+        putchar(i < filled ? '#' : '-');
+    }
+    printf("] %5.1f%%", percent);
+}
+
 static void print_system(void)
 {
     uint64_t uptime = 0;
     char buf[64];
 
-    printf("OS: %s" EOL, platform_get_os_name());
+    printf("%-10s%s" EOL, "OS:", platform_get_os_name());
 
     if (platform_get_uptime(&uptime) == 0 &&
         format_uptime(uptime, buf, sizeof buf) == 0) {
-        printf("Uptime: %s" EOL, buf);
+        printf("%-10s%s" EOL, "Uptime:", buf);
     } else {
-        printf("Uptime: unavailable" EOL);
-    }
-}
-
-static void print_memory(void)
-{
-    MemoryInfo mem;
-
-    if (platform_get_memory(&mem) == 0) {
-        uint64_t used_kb = mem.total_kb > mem.available_kb
-                         ? mem.total_kb - mem.available_kb
-                         : 0;
-        printf("RAM: %" PRIu64 " / %" PRIu64 " MiB used" EOL,
-               used_kb / 1024, mem.total_kb / 1024);
-    } else {
-        printf("RAM: unavailable" EOL);
+        printf("%-10s%s" EOL, "Uptime:", "unavailable");
     }
 }
 
@@ -72,26 +72,56 @@ static void print_cpu(CpuTimes *prev, int cpu_ok)
 {
     CpuTimes cur;
 
+    printf("%-10s", "CPU:");
     if (cpu_ok && platform_get_cpu_times(&cur) == 0) {
-        printf("CPU: %.1f%%" EOL, cpu_usage_percent(*prev, cur));
+        print_bar(cpu_usage_percent(*prev, cur), BAR_WIDTH);
         *prev = cur;
+        printf(EOL);
     } else {
-        printf("CPU: unavailable" EOL);
+        printf("unavailable" EOL);
+    }
+}
+
+static void print_memory(void)
+{
+    MemoryInfo mem;
+
+    printf("%-10s", "RAM:");
+    if (platform_get_memory(&mem) == 0) {
+        uint64_t used_kb = mem.total_kb > mem.available_kb
+                         ? mem.total_kb - mem.available_kb
+                         : 0;
+        double percent = mem.total_kb > 0
+                       ? 100.0 * (double)used_kb / (double)mem.total_kb
+                       : 0.0;
+        print_bar(percent, BAR_WIDTH);
+        printf("  %" PRIu64 " / %" PRIu64 " MiB" EOL,
+               used_kb / 1024, mem.total_kb / 1024);
+    } else {
+        printf("unavailable" EOL);
     }
 }
 
 static void print_disk(const char *path)
 {
     DiskInfo disk;
+    char label[32];
+
+    snprintf(label, sizeof label, "Disk (%s):", path);
+    printf("%-10s", label);
 
     if (platform_get_disk(path, &disk) == 0) {
         uint64_t used_kb = disk.total_kb > disk.free_kb
                          ? disk.total_kb - disk.free_kb
                          : 0;
-        printf("Disk (%s): %" PRIu64 " / %" PRIu64 " GiB used" EOL,
-               path, used_kb / 1048576, disk.total_kb / 1048576);
+        double percent = disk.total_kb > 0
+                       ? 100.0 * (double)used_kb / (double)disk.total_kb
+                       : 0.0;
+        print_bar(percent, BAR_WIDTH);
+        printf("  %" PRIu64 " / %" PRIu64 " GiB" EOL,
+               used_kb / 1048576, disk.total_kb / 1048576);
     } else {
-        printf("Disk: unavailable" EOL);
+        printf("unavailable" EOL);
     }
 }
 
@@ -125,26 +155,22 @@ int main(void)
     signal(SIGINT, handle_sigint);
     int cpu_ok = (platform_get_cpu_times(&prev) == 0);
 
-    printf("\033[2J\033[?25l");
+    printf("\033[2J\033[?25l");          /* clear once, hide cursor */
 
     while (running) {
-        printf("\033[H");   /* ANSI: clear screen + cursor home */
+        printf("\033[H");                /* cursor home, overwrite in place */
 
         print_system();
-        print_memory();
         print_cpu(&prev, cpu_ok);
+        print_memory();
         print_disk(disk_path);
         print_processes(procs, 512);
 
-        printf("\033[J");
-
+        printf("\033[J");                /* erase leftovers below */
         fflush(stdout);
         platform_sleep_ms(1000);
     }
 
     printf("\033[?25h\nAdagCore stopped.\n");
-
-
-    printf(EOL "AdagCore stopped." EOL);
     return 0;
 }
