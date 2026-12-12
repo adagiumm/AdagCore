@@ -3,7 +3,7 @@
 
 # CMake
 cmake-build-*/
-build/
+build*/
 
 # Compiled files
 *.o
