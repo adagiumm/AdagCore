@@ -9,7 +9,7 @@ build*/
 *.o
 *.a
 *.so
-*.exe
+*.exegit
 *.obj
 *.dll
 *.dylib
