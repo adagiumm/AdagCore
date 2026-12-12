@@ -6,6 +6,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+#define EOL "\033[K\n"   /* erase to end of line, then newline */
+
 static volatile sig_atomic_t running = 1;
 
 static void handle_sigint(int sig)
@@ -41,13 +43,13 @@ static void print_system(void)
     uint64_t uptime = 0;
     char buf[64];
 
-    printf("OS: %s\n", platform_get_os_name());
+    printf("OS: %s" EOL, platform_get_os_name());
 
     if (platform_get_uptime(&uptime) == 0 &&
         format_uptime(uptime, buf, sizeof buf) == 0) {
-        printf("Uptime: %s\n", buf);
+        printf("Uptime: %s" EOL, buf);
     } else {
-        printf("Uptime: unavailable\n");
+        printf("Uptime: unavailable" EOL);
     }
 }
 
@@ -59,10 +61,10 @@ static void print_memory(void)
         uint64_t used_kb = mem.total_kb > mem.available_kb
                          ? mem.total_kb - mem.available_kb
                          : 0;
-        printf("RAM: %" PRIu64 " / %" PRIu64 " MiB used\n",
+        printf("RAM: %" PRIu64 " / %" PRIu64 " MiB used" EOL,
                used_kb / 1024, mem.total_kb / 1024);
     } else {
-        printf("RAM: unavailable\n");
+        printf("RAM: unavailable" EOL);
     }
 }
 
@@ -71,10 +73,10 @@ static void print_cpu(CpuTimes *prev, int cpu_ok)
     CpuTimes cur;
 
     if (cpu_ok && platform_get_cpu_times(&cur) == 0) {
-        printf("CPU: %.1f%%\n", cpu_usage_percent(*prev, cur));
+        printf("CPU: %.1f%%" EOL, cpu_usage_percent(*prev, cur));
         *prev = cur;
     } else {
-        printf("CPU: unavailable\n");
+        printf("CPU: unavailable" EOL);
     }
 }
 
@@ -86,10 +88,10 @@ static void print_disk(const char *path)
         uint64_t used_kb = disk.total_kb > disk.free_kb
                          ? disk.total_kb - disk.free_kb
                          : 0;
-        printf("Disk (%s): %" PRIu64 " / %" PRIu64 " GiB used\n",
+        printf("Disk (%s): %" PRIu64 " / %" PRIu64 " GiB used" EOL,
                path, used_kb / 1048576, disk.total_kb / 1048576);
     } else {
-        printf("Disk: unavailable\n");
+        printf("Disk: unavailable" EOL);
     }
 }
 
@@ -100,13 +102,13 @@ static void print_processes(ProcessInfo *procs, size_t max)
     if (platform_get_processes(procs, max, &count) == 0) {
         qsort(procs, count, sizeof procs[0], compare_by_memory_desc);
 
-        printf("\nTop processes by memory (%zu total):\n", count);
+        printf(EOL "Top processes by memory (%zu total):" EOL, count);
         for (size_t i = 0; i < count && i < 5; i++) {
-            printf("  %6u  %-20s %8" PRIu64 " MiB\n",
+            printf("  %6u  %-20s %8" PRIu64 " MiB" EOL,
                    procs[i].pid, procs[i].name, procs[i].memory_kb / 1024);
         }
     } else {
-        printf("\nProcesses: unavailable\n");
+        printf(EOL "Processes: unavailable" EOL);
     }
 }
 
@@ -123,8 +125,10 @@ int main(void)
     signal(SIGINT, handle_sigint);
     int cpu_ok = (platform_get_cpu_times(&prev) == 0);
 
+    printf("\033[2J\033[?25l");
+
     while (running) {
-        printf("\033[2J\033[H");   /* ANSI: clear screen + cursor home */
+        printf("\033[H");   /* ANSI: clear screen + cursor home */
 
         print_system();
         print_memory();
@@ -132,10 +136,15 @@ int main(void)
         print_disk(disk_path);
         print_processes(procs, 512);
 
+        printf("\033[J");
+
         fflush(stdout);
         platform_sleep_ms(1000);
     }
 
-    printf("\nAdagCore stopped.\n");
+    printf("\033[?25h\nAdagCore stopped.\n");
+
+
+    printf(EOL "AdagCore stopped." EOL);
     return 0;
 }
