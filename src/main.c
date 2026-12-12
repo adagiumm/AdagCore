@@ -1,9 +1,9 @@
-#include "../include/adagcore/platform.h"
-#include "../include/adagcore/format.h"
+#include "adagcore/platform.h"
+#include "adagcore/format.h"
 
 #include <inttypes.h>
-#include <stdio.h>
 #include <signal.h>
+#include <stdio.h>
 #include <stdlib.h>
 
 static volatile sig_atomic_t running = 1;
@@ -34,6 +34,82 @@ static int compare_by_memory_desc(const void *a, const void *b)
     return 0;
 }
 
+/* Stats display functions */
+
+static void print_system(void)
+{
+    uint64_t uptime = 0;
+    char buf[64];
+
+    printf("OS: %s\n", platform_get_os_name());
+
+    if (platform_get_uptime(&uptime) == 0 &&
+        format_uptime(uptime, buf, sizeof buf) == 0) {
+        printf("Uptime: %s\n", buf);
+    } else {
+        printf("Uptime: unavailable\n");
+    }
+}
+
+static void print_memory(void)
+{
+    MemoryInfo mem;
+
+    if (platform_get_memory(&mem) == 0) {
+        uint64_t used_kb = mem.total_kb > mem.available_kb
+                         ? mem.total_kb - mem.available_kb
+                         : 0;
+        printf("RAM: %" PRIu64 " / %" PRIu64 " MiB used\n",
+               used_kb / 1024, mem.total_kb / 1024);
+    } else {
+        printf("RAM: unavailable\n");
+    }
+}
+
+static void print_cpu(CpuTimes *prev, int cpu_ok)
+{
+    CpuTimes cur;
+
+    if (cpu_ok && platform_get_cpu_times(&cur) == 0) {
+        printf("CPU: %.1f%%\n", cpu_usage_percent(*prev, cur));
+        *prev = cur;
+    } else {
+        printf("CPU: unavailable\n");
+    }
+}
+
+static void print_disk(const char *path)
+{
+    DiskInfo disk;
+
+    if (platform_get_disk(path, &disk) == 0) {
+        uint64_t used_kb = disk.total_kb > disk.free_kb
+                         ? disk.total_kb - disk.free_kb
+                         : 0;
+        printf("Disk (%s): %" PRIu64 " / %" PRIu64 " GiB used\n",
+               path, used_kb / 1048576, disk.total_kb / 1048576);
+    } else {
+        printf("Disk: unavailable\n");
+    }
+}
+
+static void print_processes(ProcessInfo *procs, size_t max)
+{
+    size_t count = 0;
+
+    if (platform_get_processes(procs, max, &count) == 0) {
+        qsort(procs, count, sizeof procs[0], compare_by_memory_desc);
+
+        printf("\nTop processes by memory (%zu total):\n", count);
+        for (size_t i = 0; i < count && i < 5; i++) {
+            printf("  %6u  %-20s %8" PRIu64 " MiB\n",
+                   procs[i].pid, procs[i].name, procs[i].memory_kb / 1024);
+        }
+    } else {
+        printf("\nProcesses: unavailable\n");
+    }
+}
+
 int main(void)
 {
 #ifdef _WIN32
@@ -41,76 +117,25 @@ int main(void)
 #else
     const char *disk_path = "/";
 #endif
-
-    uint64_t uptime = 0;
-    char buf[64];
-
-    MemoryInfo mem;
+    static ProcessInfo procs[512];
+    CpuTimes prev = {0};
 
     signal(SIGINT, handle_sigint);
-    CpuTimes prev = {0}, cur = {0};
     int cpu_ok = (platform_get_cpu_times(&prev) == 0);
 
-    DiskInfo disk;
-
-    static ProcessInfo procs[512];
-
     while (running) {
-        printf("\033[2J\033[H");   /* ANSI: cursor home + clear screen */
+        printf("\033[2J\033[H");   /* ANSI: clear screen + cursor home */
 
-
-
-        printf("OS: %s\n", platform_get_os_name());
-
-        if (platform_get_uptime(&uptime) == 0 && format_uptime(uptime, buf, sizeof buf) == 0) {
-            printf("Uptime: %s\n", buf);
-        } else {
-            printf("Uptime: unavailable\n");
-        }
-
-        if (platform_get_memory(&mem) == 0) {
-            uint64_t used_kb = mem.total_kb > mem.available_kb
-                            ? mem.total_kb - mem.available_kb
-                            : 0;
-            printf("RAM: %" PRIu64 " / %" PRIu64 " MiB used\n",
-                   used_kb / 1024, mem.total_kb / 1024);
-        } else {
-            printf("RAM: unavailable\n");
-        }
-
-        if (cpu_ok && platform_get_cpu_times(&cur) == 0) {
-            printf("CPU: %.1f%%\n", cpu_usage_percent(prev, cur));
-            prev = cur;
-        } else {
-            printf("CPU: unavailable\n");
-        }
-
-        if (platform_get_disk(disk_path, &disk) == 0) {
-            uint64_t used_kb = disk.total_kb - disk.free_kb;
-            printf("Disk (%s): %" PRIu64 " / %" PRIu64 " GiB used\n",
-                disk_path, used_kb / 1048576, disk.total_kb / 1048576);
-        } else {
-            printf("Disk: unavailable\n");
-        }
-
-        size_t proc_count = 0;
-        if (platform_get_processes(procs, 512, &proc_count) == 0) {
-            qsort(procs, proc_count, sizeof procs[0], compare_by_memory_desc);
-
-            printf("\nTop processes by memory (%zu total):\n", proc_count);
-            for (size_t i = 0; i < proc_count && i < 5; i++) {
-                printf("  %6u  %-20s %8" PRIu64 " MiB\n",
-                       procs[i].pid, procs[i].name, procs[i].memory_kb / 1024);
-            }
-        } else {
-            printf("\nProcesses: unavailable\n");
-        }
+        print_system();
+        print_memory();
+        print_cpu(&prev, cpu_ok);
+        print_disk(disk_path);
+        print_processes(procs, 512);
 
         fflush(stdout);
         platform_sleep_ms(1000);
     }
 
     printf("\nAdagCore stopped.\n");
-
     return 0;
 }
