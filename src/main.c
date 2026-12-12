@@ -4,6 +4,7 @@
 #include <inttypes.h>
 #include <stdio.h>
 #include <signal.h>
+#include <stdlib.h>
 
 static volatile sig_atomic_t running = 1;
 
@@ -21,6 +22,16 @@ static double cpu_usage_percent(CpuTimes prev, CpuTimes cur)
         return 0.0;
     }
     return 100.0 * (double)d_busy / (double)d_total;
+}
+
+static int compare_by_memory_desc(const void *a, const void *b)
+{
+    const ProcessInfo *pa = a;
+    const ProcessInfo *pb = b;
+
+    if (pa->memory_kb < pb->memory_kb) return 1;
+    if (pa->memory_kb > pb->memory_kb) return -1;
+    return 0;
 }
 
 int main(void)
@@ -43,20 +54,11 @@ int main(void)
     DiskInfo disk;
 
     static ProcessInfo procs[512];
-    size_t proc_count = 0;
-
-
 
     while (running) {
         printf("\033[2J\033[H");   /* ANSI: cursor home + clear screen */
 
-        if (platform_get_processes(procs, 512, &proc_count) == 0) {
-            printf("%zu processes\n", proc_count);
-            for (size_t i = 0; i < proc_count && i < 5; i++) {
-                printf("%u %s %" PRIu64 " KiB\n",
-                       procs[i].pid, procs[i].name, procs[i].memory_kb);
-            }
-        }
+
 
         printf("OS: %s\n", platform_get_os_name());
 
@@ -89,6 +91,19 @@ int main(void)
                 disk_path, used_kb / 1048576, disk.total_kb / 1048576);
         } else {
             printf("Disk: unavailable\n");
+        }
+
+        size_t proc_count = 0;
+        if (platform_get_processes(procs, 512, &proc_count) == 0) {
+            qsort(procs, proc_count, sizeof procs[0], compare_by_memory_desc);
+
+            printf("\nTop processes by memory (%zu total):\n", proc_count);
+            for (size_t i = 0; i < proc_count && i < 5; i++) {
+                printf("  %6u  %-20s %8" PRIu64 " MiB\n",
+                       procs[i].pid, procs[i].name, procs[i].memory_kb / 1024);
+            }
+        } else {
+            printf("\nProcesses: unavailable\n");
         }
 
         fflush(stdout);
