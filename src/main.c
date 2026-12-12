@@ -42,8 +42,21 @@ int main(void)
 
     DiskInfo disk;
 
+    static ProcessInfo procs[512];
+    size_t proc_count = 0;
+
+
+
     while (running) {
         printf("\033[2J\033[H");   /* ANSI: cursor home + clear screen */
+
+        if (platform_get_processes(procs, 512, &proc_count) == 0) {
+            printf("%zu processes\n", proc_count);
+            for (size_t i = 0; i < proc_count && i < 5; i++) {
+                printf("%u %s %" PRIu64 " KiB\n",
+                       procs[i].pid, procs[i].name, procs[i].memory_kb);
+            }
+        }
 
         printf("OS: %s\n", platform_get_os_name());
 
