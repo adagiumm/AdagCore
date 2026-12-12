@@ -3,10 +3,14 @@
 
 # CMake
 cmake-build-*/
-build/
+build*/
 
 # Compiled files
 *.o
 *.a
 *.so
-*.exe
+*.exegit
+*.obj
+*.dll
+*.dylib
+*.pdb
