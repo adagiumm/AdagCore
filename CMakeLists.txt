@@ -27,7 +27,7 @@ add_executable(AdagCore
 )
 
 if(WIN32)
-    target_link_libraries(adagcore PRIVATE psapi)
+    target_link_libraries(AdagCore PRIVATE psapi)
 endif()
 
 target_include_directories(AdagCore PRIVATE include)
