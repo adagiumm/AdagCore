@@ -10,3 +10,7 @@ build*/
 *.a
 *.so
 *.exe
+*.obj
+*.dll
+*.dylib
+*.pdb
