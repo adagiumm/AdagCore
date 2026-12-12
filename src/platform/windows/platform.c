@@ -2,7 +2,6 @@
 
 #include <windows.h>
 #include <stddef.h>
-#include <sys/statvfs.h>
 #include <tlhelp32.h>
 #include <psapi.h>
 #include <string.h>
